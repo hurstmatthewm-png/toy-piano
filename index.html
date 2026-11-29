@@ -136,16 +136,10 @@ body{position:fixed;inset:0;background:#0b0a1a;color:#fff;
 .sbtn{height:34px;border:0;border-radius:17px;padding:0 14px;font:inherit;font-size:15px;font-weight:800;background:#efeaff;color:#3b2f86;
   box-shadow:inset 0 0 0 1.5px #d8d0ff;cursor:pointer;white-space:nowrap}
 .sbtn.on{background:#3b2f86;color:#fff}
-#sBody{display:grid;grid-auto-flow:column;column-gap:26px;align-content:start;height:146px;margin-top:6px}
-.ln{display:flex;align-items:center;white-space:nowrap;padding:0 8px;border-radius:9px;font-size:24px}
-#sBody.c1 .ln{font-size:28px}
-#sBody.c3{column-gap:14px}
-#sBody.c3 .ln{font-size:19px;padding:0 6px}
-#sBody.c3 .dash{margin:0 4px}
-#sBody.c3 .bul{margin-right:7px}
-#sBody.c3 .ly{margin-left:7px}
+#sBody{display:grid;grid-auto-flow:column;column-gap:18px;align-content:start;height:146px;margin-top:6px;font-size:24px}
+.ln{display:flex;align-items:center;white-space:nowrap;overflow-x:clip;padding:0 .3em;border-radius:9px}
 .ln.cl{background:#fff1bf}
-.bul{margin-right:12px;color:#8a87a6;font-size:.7em}
+.bul{margin-right:.6em;color:#8a87a6;font-size:.7em}
 .ln .ly{color:#3b3950}
 .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:140px;gap:14px;font-size:20px;font-weight:800;color:#3b2f86}
 
@@ -615,23 +609,40 @@ function renderSheet() {
   ['bHear', 'bOver'].forEach(id => $(id).classList.toggle('hidden', !has));
   if (!has) {
     $('sTitle').textContent = 'Numbers'; sHint.textContent = ''; hide($('sPrev')); hide($('sNext')); $('sPage').textContent = '';
-    sBody.className = ''; sBody.style.gridTemplateRows = '';
+    sBody.style.gridTemplateRows = sBody.style.gridTemplateColumns = sBody.style.fontSize = '';
     sBody.innerHTML = '<div class="empty">Pick a song to see its numbers<button class="sbtn" type="button" data-act="songs">Choose a song</button></div>';
     return;
   }
   const per = 15, pages = Math.ceil(song.lines.length / per);
   sheetPage = Math.max(0, Math.min(sheetPage, pages - 1));
   const slice = song.lines.slice(sheetPage * per, sheetPage * per + per);
-  const cols = slice.length <= 5 ? 1 : slice.length <= 10 ? 2 : 3, rows = Math.ceil(slice.length / cols);
-  sBody.className = 'c' + cols;
-  sBody.style.gridTemplateRows = `repeat(${rows}, ${cols === 1 ? 32 : 29}px)`;
   sBody.innerHTML = slice.map((ln, j) => `<div class="ln" data-l="${sheetPage * per + j}">${lineHTML(ln, true)}</div>`).join('');
+  fitSheet(slice.length);
   $('sTitle').textContent = song.title;
   $('sPrev').classList.toggle('hidden', pages < 2); $('sNext').classList.toggle('hidden', pages < 2);
   $('sPage').textContent = pages > 1 ? `${sheetPage + 1} / ${pages}` : '';
   $('bHear').textContent = sheetListen ? 'Stop' : 'Hear it';
   $('bHear').classList.toggle('on', sheetListen);
   markSheet();
+}
+function fitSheet(n) { // try 1, 2 and 3 columns and keep whichever lets the numbers be biggest without cutting any line off
+  const H = 146, fits = () => [...sBody.children].every(l => l.scrollWidth <= l.clientWidth + 1);
+  const set = (cols, rowH, fs) => {
+    sBody.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    sBody.style.gridTemplateRows = `repeat(${Math.ceil(n / cols)}, ${rowH}px)`;
+    sBody.style.fontSize = fs + 'px';
+  };
+  let best = null;
+  for (const cols of [1, 2, 3]) {
+    const rowH = Math.min(34, Math.floor(H / Math.ceil(n / cols)));
+    if (rowH < 22 || n < cols) continue;
+    let fs = Math.min(28, Math.floor(rowH * .84));
+    set(cols, rowH, fs);
+    while (!fits() && fs > 14) set(cols, rowH, --fs);
+    if (fits() && (!best || fs > best.fs)) best = {cols, rowH, fs};
+  }
+  if (!best) best = {cols:3, rowH:Math.max(22, Math.floor(H / Math.ceil(n / 3))), fs:14};
+  set(best.cols, best.rowH, best.fs);
 }
 function markSheet() {
   if (!song || view !== 'numbers') return;

@@ -33,8 +33,15 @@ window.TOY_PIANO_SONGS = [
           ['3 2 1 2','Ma-ry had a'],['3 3 3 3','lit-tle lamb, its'],['2 2 3 2','fleece was white as'],['1---','snow!']],
    chords:'C--- | C--- | G--- | C--- | C--- | C--- | G--- | C---'},
   {id:'ode-to-joy', title:'Ode to Joy', bpm:96, meter:4, pickup:0, level:2, color:'#35c759',
-   lines:[['3 3 4 5',''],['5 4 3 2',''],['1 1 2 3',''],['3. 2/ 2-',''],['3 3 4 5',''],['5 4 3 2',''],['1 1 2 3',''],['2. 1/ 1-','']],
-   chords:'C--- | G--- | C--- | C- G- | C--- | G--- | C--- | G- C-'},
+   // the whole tune: opening, opening again, middle, ending, then the middle and ending once more (as Beethoven wrote it)
+   lines:[['3 3 4 5 5 4 3 2',''],['1 1 2 3 3. 2/ 2-',''],
+          ['3 3 4 5 5 4 3 2',''],['1 1 2 3 2. 1/ 1-',''],
+          ['2 2 3 1 2 3/ 4/ 3 1',''],['2 3/ 4/ 3 2 1 2 5,-',''],
+          ['3 3 4 5 5 4 3 2',''],['1 1 2 3 2. 1/ 1-',''],
+          ['2 2 3 1 2 3/ 4/ 3 1',''],['2 3/ 4/ 3 2 1 2 5,-',''],
+          ['3 3 4 5 5 4 3 2',''],['1 1 2 3 2. 1/ 1-','']],
+   chords:'C--- | G--- | C--- | C- G- | C--- | G--- | C--- | G- C- | G- C- | G- C- | G7--- | C D7 G- | C--- | G--- | C--- | G- C- | ' +
+          'G- C- | G- C- | G7--- | C D7 G- | C--- | G--- | C--- | G- C-'},
   {id:'twinkle', title:'Twinkle Twinkle Little Star', bpm:96, meter:4, pickup:0, level:2, color:'#2f9bff',
    lines:[['1 1 5 5','Twin-kle, twin-kle'],['6 6 5-','lit-tle star'],['4 4 3 3','how I won-der'],['2 2 1-','what you are'],
           ['5 5 4 4','Up a-bove the'],['3 3 2-','world so high'],['5 5 4 4','like a dia-mond'],['3 3 2-','in the sky'],
