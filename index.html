@@ -30,7 +30,7 @@ body{position:fixed;inset:0;background:#0b0a1a;color:#fff;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #stage{position:absolute;left:0;top:0;width:1100px;height:470px;transform-origin:0 0;visibility:hidden;overflow:hidden}
 #stage.ready{visibility:visible}
-#bg{position:absolute;left:0;top:0}
+#bg{position:absolute;left:0;top:0;will-change:transform} /* kept as a ready-made picture, never redrawn */
 .num{font-size:16px;font-weight:900;text-anchor:middle}
 .let{font-size:13px;font-weight:900;fill:#33497a;text-anchor:middle}
 #cv{position:absolute;left:0;top:0;width:1100px;height:320px;pointer-events:none;z-index:1}
@@ -416,7 +416,7 @@ function createEngine(ac) {
   const comp = ac.createDynamicsCompressor(); // a safety limiter, not a squasher
   comp.threshold.value = -6; comp.knee.value = 4; comp.ratio.value = 12; comp.attack.value = .001; comp.release.value = .25;
   out.connect(comp); comp.connect(ac.destination);
-  const conv = ac.createConvolver(); conv.buffer = impulse(ac, 1.9); conv.connect(out);
+  const conv = ac.createConvolver(); conv.buffer = impulse(ac, 1); conv.connect(out); // a short echo keeps the sound work light
   const toyIn = ac.createGain(), hp = bq('highpass', 320, .7), pk = bq('peaking', 1900, 1.1, 4), lp = bq('lowpass', 5200, .5);
   toyIn.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(out);
   const toySend = ac.createGain(); toySend.gain.value = .12; lp.connect(toySend); toySend.connect(conv);
@@ -525,7 +525,21 @@ function createEngine(ac) {
 }
 window.ToyPianoEngine = createEngine;
 
-let ac = null, eng = null;
+let ac = null, eng = null, silentEl = null, lastSound = 0;
+const heard = () => { lastSound = performance.now(); };
+function wakeAudio() {
+  if (!ac || ac.state === 'running') return;
+  try { ac.resume().catch(() => {}); } catch (e) {}
+  if (silentEl) { const p = silentEl.play(); if (p && p.catch) p.catch(() => {}); }
+}
+// let the sound system nap after 20 seconds of quiet (it wakes on the next key press), so the phone stays cooler
+setInterval(() => {
+  if (!ac || ac.state !== 'running' || document.hidden) return;
+  if (run && phase === 'run' && run.mode !== 'practice') return;
+  if (performance.now() - lastSound < 20000 || (eng && eng.live.size)) return;
+  try { ac.suspend().catch(() => {}); } catch (e) {}
+  if (silentEl) silentEl.pause();
+}, 5000);
 function silentLoop() { // older iPhones: a silent media loop lets sound play with Silent mode on
   const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b);
   const s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
@@ -534,6 +548,7 @@ function silentLoop() { // older iPhones: a silent media loop lets sound play wi
   s(36,'data'); v.setUint32(40, n, true); for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
   const a = new Audio(URL.createObjectURL(new Blob([b], {type:'audio/wav'})));
   a.loop = true; a.setAttribute('playsinline', ''); const p = a.play(); if (p && p.catch) p.catch(() => {});
+  silentEl = a;
 }
 function unlockAudio() {
   if (!ac) {
@@ -543,7 +558,7 @@ function unlockAudio() {
     try { ac = new AC({latencyHint:'interactive'}); } catch (e) { ac = new AC(); }
     eng = createEngine(ac);
   }
-  if (ac.state !== 'running') { try { ac.resume().catch(() => {}); } catch (e) {} }
+  heard(); wakeAudio();
 }
 const freqOf = k => mf(BASE + k + (voiceKind === 'toy' ? 12 : 0));
 const panOf = k => (k / 22 - .5) * .6;
@@ -598,6 +613,7 @@ function setNow(lineIdx, cur) {
 }
 function setHint(k) {
   if (k === hintKey) return;
+  wake();
   if (hintKey >= 0) keys[hintKey].el.classList.remove('hint');
   hintKey = k;
   if (k >= 0) keys[k].el.classList.add('hint');
@@ -851,6 +867,7 @@ function finishRun() {
 /* ---------- playing the game ---------- */
 function fire(e) {
   const r = run, t = Math.max(audioAt(r, e.b), ac.currentTime + .005);
+  heard();
   switch (e.t) {
     case 'tick': eng.tick(t, e.acc); break;
     case 'hat': eng.hat(t, e.acc); break;
@@ -948,12 +965,12 @@ function noteOn(i) {
   const k = keys[i];
   if (!eng) return;
   if (k.voice) k.voice.release();
-  if (ac.state !== 'running') { try { ac.resume().catch(() => {}); } catch (e) {} }
+  heard(); wakeAudio();
   k.voice = eng.voice(freqOf(i), ac.currentTime, panOf(i), voiceKind);
 }
 function keyDown(i, tp) {
   const k = keys[i];
-  k.hold++; refreshKey(i); noteOn(i);
+  k.hold++; refreshKey(i); noteOn(i); wake();
   if (view === 'game' && phase !== 'picker') addBeam(i);
   if (view === 'numbers') { sheetPress(i); return; }
   if (run && phase === 'run') { if (run.mode === 'play') judgePress(i, tp); else if (run.mode === 'practice') practicePress(i); }
@@ -962,6 +979,7 @@ function keyUp(i) {
   const k = keys[i];
   if (k.hold > 0) k.hold--;
   if (!k.hold) { refreshKey(i); if (k.voice) { k.voice.release(); k.voice = null; } }
+  wake();
 }
 function releaseAll() {
   touches.clear(); mice.clear();
@@ -984,7 +1002,7 @@ function moveTo(map, id, x, y, tp) {
 document.addEventListener('touchstart', e => {
   if (isControl(e.target)) return;
   e.preventDefault();
-  if (ac && ac.state !== 'running') { try { ac.resume().catch(() => {}); } catch (err) {} }
+  wakeAudio();
   const tp = stamp(e);
   for (const t of e.changedTouches) { touches.set(t.identifier, -1); moveTo(touches, t.identifier, t.clientX, t.clientY, tp); }
 }, {passive:false});
@@ -995,7 +1013,7 @@ document.addEventListener('touchmove', e => {
 }, {passive:false});
 const touchEnd = e => {
   if (!isControl(e.target)) e.preventDefault();
-  if (ac && ac.state !== 'running') { try { ac.resume().catch(() => {}); } catch (err) {} }
+  wakeAudio();
   for (const t of e.changedTouches) { const prev = touches.get(t.identifier); touches.delete(t.identifier); if (prev >= 0) keyUp(prev); }
 };
 document.addEventListener('touchend', touchEnd, {passive:false});
@@ -1011,6 +1029,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { releaseAll(); if (phase === 'run') pauseRun(); if (sheetListen) { stopRun(); sheetListen = false; phase = 'sheet'; renderSheet(); } }
+  else wake();
 });
 window.addEventListener('pagehide', releaseAll);
 window.addEventListener('blur', releaseAll);
@@ -1043,7 +1062,7 @@ const segTap = (id, fn) => $(id).addEventListener('click', e => { const b = e.ta
 segTap('segView', v => setView(v));
 segTap('segVoice', v => {
   voiceKind = v; store.set('voice', v);
-  if (eng && ac.state === 'running') eng.voice(freqOf(17), ac.currentTime, 0, v).release(ac.currentTime + .2);
+  if (eng && ac.state === 'running') { heard(); eng.voice(freqOf(17), ac.currentTime, 0, v).release(ac.currentTime + .2); }
 });
 segTap('segSpeed', v => { speedIdx = +v; store.set('speed', speedIdx); });
 segTap('segMusic', v => { music = v === 'on'; store.set('music', music); });
@@ -1051,6 +1070,7 @@ segTap('segMusic', v => { music = v === 'on'; store.set('music', music); });
 /* ---------- heads-up display ---------- */
 let lastHud = '';
 function refreshHud() {
+  wake();
   const g = view === 'game' && phase !== 'picker', r = run, mode = r ? r.mode : null;
   hudL.classList.toggle('hidden', !g);
   nowEl.classList.toggle('hidden', view !== 'game');
@@ -1111,7 +1131,7 @@ function spark(k) {
 }
 const popText = (k, text, color) => texts.push({x:lane[k].cx, y:HL - 50, text, color, t:0});
 function missFx(k) { flashes.push({k, t:0}); popText(k, 'Miss', '#ff7b7b'); }
-function banner(text) { bannerFx = {text, t:0}; }
+function banner(text) { bannerFx = {text, t:0}; wake(); }
 function addBeam(k) { beams.push({k, t:0}); if (beams.length > 40) beams.shift(); }
 
 function quad(x0, x1, u0, u1) {
@@ -1137,9 +1157,9 @@ function drawGem(k, u, alpha, grey) {
   rr(x - w * .38, yb - h * .93, w * .76, h * .24, h * .12); cx.fill();
   cx.lineWidth = Math.max(1, 2 * s); cx.strokeStyle = grey ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.9)';
   rr(x - w / 2, yb - h, w, h * .84, r); cx.stroke();
-  const fs = h * (L.dot ? .5 : .6), cy = yb - h * .44 - L.dot * h * .07;
+  const fs = h * (L.dot ? .5 : .6), cy = yb - h * .44 - L.dot * h * .07, fpx = Math.max(5, Math.round(fs));
   cx.fillStyle = grey ? '#d0cfe0' : L.ink;
-  cx.font = `900 ${fs.toFixed(1)}px ${FONT}`;
+  if (fpx !== gemFont) { cx.font = `900 ${fpx}px ${FONT}`; gemFont = fpx; }
   cx.fillText(L.lab, x, cy + fs * .05);
   if (L.dot) { cx.beginPath(); cx.arc(x, cy - L.dot * fs * .66, Math.max(1.1, fs * .1), 0, 6.283); cx.fill(); }
   cx.globalAlpha = 1;
@@ -1149,8 +1169,10 @@ function drawTail(k, u0, u1, color, a) {
   quad(L.cx - tw / 2, L.cx + tw / 2, u0, u1);
   cx.globalAlpha = a; cx.fillStyle = color; cx.fill(); cx.globalAlpha = 1;
 }
+let gemFont = 0;
 function drawNotes(r) {
   const sb = r.spb / r.look, vis = [];
+  gemFont = 0;
   for (const n of r.notes) {
     const u = (n.beat - r.beat) * sb;
     if (u > 1.03) break;
@@ -1178,7 +1200,7 @@ function draw(now) {
   cx.setTransform(cvK, 0, 0, cvK, 0, 0);
   cx.clearRect(0, 0, W, CVH);
   if (phase === 'picker' || view !== 'game') { parts.length = rings.length = texts.length = beams.length = flashes.length = 0; bannerFx = null; return; }
-  const r = run, spb = r ? r.spb : .62, look = r ? r.look : 2.4, bNow = r ? r.beat : now / spb;
+  const r = run, spb = r ? r.spb : .62, look = r ? r.look : 2.4, bNow = r ? r.beat : 0;
   const meter = r ? r.S.meter : 4, pick = r ? r.S.pickup : 0;
   for (let k = Math.ceil(bNow); ; k++) {
     const u = (k - bNow) * spb / look;
@@ -1260,12 +1282,18 @@ function draw(now) {
   }
   cx.globalAlpha = 1;
 }
+// The screen is only redrawn while something is moving: during a song, or while sparkles and light beams fade.
+// When everything is still, the drawing loop stops completely until the next tap.
+let rafOn = false;
+function wake() { if (!rafOn) { rafOn = true; requestAnimationFrame(frame); } }
 function frame(ms) {
-  requestAnimationFrame(frame);
   const now = ms / 1000;
   if (run && phase === 'run') updateRun(now);
   hudTick();
   draw(now);
+  const moving = (run && phase === 'run') || parts.length || rings.length || texts.length || beams.length || flashes.length || bannerFx ||
+    keys.some(k => k.hold || k.auto);
+  if (moving) requestAnimationFrame(frame); else rafOn = false;
 }
 
 /* ---------- fit the stage to the screen; turn it sideways when the phone is upright ---------- */
@@ -1286,18 +1314,19 @@ function layout() {
   stage.style.transform = tf;
   if (Math.abs(s - lastS) > .001) {
     lastS = s;
-    const k = s * Math.min(window.devicePixelRatio || 1, 3);
+    const k = s * Math.min(window.devicePixelRatio || 1, 2); // 2x pixel detail is plenty for moving notes, and far less work than 3x
     cv.width = Math.round(W * k); cv.height = Math.round(CVH * k); cvK = cv.width / W;
   }
+  wake();
 }
-window.PPA = {state:() => ({phase, view, song:song && song.id, sheetIdx, run}), songs:SONGS, lane, keys};
+window.PPA = {state:() => ({phase, view, song:song && song.id, sheetIdx, run}), songs:SONGS, lane, keys, audio:() => ac ? ac.state : 'none'};
 
 syncSegs(); renderPicker(); refreshHud(); layout();
 stage.classList.add('ready');
 window.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => { releaseAll(); setTimeout(layout, 60); setTimeout(layout, 350); });
 if (window.visualViewport) visualViewport.addEventListener('resize', layout);
-requestAnimationFrame(frame);
+wake();
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {}); // works offline after the first visit
 })();
 </script>
