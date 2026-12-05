@@ -10,6 +10,7 @@
      color   the colour of the song's card
      lines   one entry per line of the Numbers view: ['numbers', 'words']
      chords  the backing chords (optional)
+     style   optional: 'arp' gives a gentle rolling left hand instead of the drum-and-bass band
 
    How to write the numbers (they match the numbers on the toy):
      1 2 3 4 5 6 7   the notes (do re mi fa so la ti)
@@ -58,5 +59,17 @@ window.TOY_PIANO_SONGS = [
   {id:'happy-birthday', title:'Happy Birthday', bpm:96, meter:3, pickup:1, level:3, color:'#ffb020',
    lines:[['5,/ 5,/ 6, 5, 1 7,-','Hap-py birth-day to you'],['5,/ 5,/ 6, 5, 2 1-','Hap-py birth-day to you'],
           ['5,/ 5,/ 5 3 1 7, 6,','Hap-py birth-day dear friend'],['4/ 4/ 3 1 2 1--','Hap-py birth-day to you']],
-   chords:'x | C-- | G-- | G-- | C-- | C-- | F-- | C- G | C--'}
+   chords:'x | C-- | G-- | G-- | C-- | C-- | F-- | C- G | C--'},
+  {id:'fur-elise', title:'Für Elise', bpm:108, meter:3, pickup:1, level:3, color:'#14b8a6', style:'arp',
+   // the famous main part with Beethoven's repeats: tune, tune again, middle part, tune, middle part, tune
+   lines:[["3'/ 2#'/ 3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 5#/ 7/",""],["1' 0/ 3/ 3'/ 2#'/ 3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 1'/ 7/",""],["6 0 3'/ 2#'/",""],
+          ["3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 5#/ 7/",""],["1' 0/ 3/ 3'/ 2#'/ 3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 1'/ 7/",""],["6 0/ 7/ 1'/ 2'/",""],
+          ["3'. 5/ 4'/ 3'/ 2'. 4/ 3'/ 2'/",""],["1'. 3/ 2'/ 1'/ 7 0/ 3/ 3'/ 0/",""],["3'/ 2#'/ 3'/ 2#'/ 3'/ 2#'/",""],
+          ["3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 5#/ 7/",""],["1' 0/ 3/ 3'/ 2#'/ 3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 1'/ 7/",""],["6 0/ 7/ 1'/ 2'/",""],
+          ["3'. 5/ 4'/ 3'/ 2'. 4/ 3'/ 2'/",""],["1'. 3/ 2'/ 1'/ 7 0/ 3/ 3'/ 0/",""],["3'/ 2#'/ 3'/ 2#'/ 3'/ 2#'/",""],
+          ["3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 5#/ 7/",""],["1' 0/ 3/ 3'/ 2#'/ 3'/ 2#'/ 3'/ 7/ 2'/ 1'/",""],["6 0/ 1/ 3/ 6/ 7 0/ 3/ 1'/ 7/",""],["6--",""]],
+   chords:'x | x-- | Am-- | E-- | Am-- | x-- | Am-- | E-- | Am-- | ' +
+          'x-- | Am-- | E-- | Am-- | x-- | Am-- | E-- | Am-- | ' +
+          'C-- | G-- | Am-- | E-- | x-- | x-- | Am-- | E-- | Am-- | x-- | Am-- | E-- | Am-- | ' +
+          'C-- | G-- | Am-- | E-- | x-- | x-- | Am-- | E-- | Am-- | x-- | Am-- | E-- | Am--'}
 ];

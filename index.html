@@ -90,6 +90,7 @@ body{position:fixed;inset:0;background:#0b0a1a;color:#fff;
 .n.cur.ink{color:#4a3500}
 .n.done{opacity:.4}
 .n.shake{animation:shake .3s}
+.n,.dash,.ly,.bul{flex:none}
 .dash{margin:0 .3em;opacity:.55}
 .ly{margin-left:.5em;font-size:.72em}
 @keyframes pop{0%{transform:scale(1.4)}100%{transform:scale(1)}}
@@ -167,10 +168,11 @@ body{position:fixed;inset:0;background:#0b0a1a;color:#fff;
 /* song picker */
 #picker{position:absolute;left:0;top:0;width:1100px;height:470px;z-index:9;
   background:radial-gradient(120% 90% at 50% 0%,#3b2a80 0%,#151033 55%,#0b0a1a 100%)}
-.phead{position:absolute;left:34px;top:16px;right:160px;display:flex;align-items:baseline;gap:16px}
+.phead{position:absolute;left:34px;top:16px;right:290px;display:flex;align-items:baseline;gap:16px}
 .ptitle{font-size:32px;font-weight:900}
 .psub{font-size:16px;font-weight:700;color:#b9b6e8}
-#pBack{left:auto;right:24px;top:14px}
+#pBack{left:auto;right:150px;top:14px}
+#pFree{left:auto;right:24px;top:14px;background:linear-gradient(90deg,rgba(56,217,255,.32),rgba(255,79,216,.28))}
 #grid{position:absolute;left:30px;top:72px;width:1040px;height:350px;display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:16px}
 .card{position:relative;border:0;border-radius:20px;overflow:hidden;text-align:left;padding:52px 16px 14px;color:#fff;font:inherit;cursor:pointer;
@@ -182,7 +184,6 @@ body{position:fixed;inset:0;background:#0b0a1a;color:#fff;
 .cprev{display:block;margin-top:4px;font-family:"Times New Roman",Georgia,serif;font-size:19px;color:#d9d6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmeta{position:absolute;left:16px;right:16px;bottom:12px;display:flex;justify-content:space-between;font-size:14px;font-weight:800;color:#b9b6e8}
 .cstars{color:#ffd21a;letter-spacing:1px;font-size:17px}
-.card.free{background:linear-gradient(160deg,rgba(56,217,255,.2),rgba(255,79,216,.12))}
 #pnav{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;align-items:center;gap:16px;font-weight:800;color:#b9b6e8}
 #pnav button{width:44px;height:34px;border:0;border-radius:17px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:22px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.key.hint .glow{animation:none;opacity:.6}.n.cur{animation:none}#resStars i{animation:none}}
@@ -274,6 +275,7 @@ body{position:fixed;inset:0;background:#0b0a1a;color:#fff;
 <div id="picker" class="ui">
  <div class="phead"><span class="ptitle">Pick a song</span><span class="psub">Hit each note as it reaches the glowing line</span></div>
  <button id="pBack" class="btn hidden" type="button">Back</button>
+ <button id="pFree" class="btn" type="button">Free play</button>
  <div id="grid"></div>
  <div id="pnav" class="hidden"><button id="pPrev" type="button" aria-label="Previous page">‹</button><span id="pPage"></span><button id="pNext" type="button" aria-label="Next page">›</button></div>
 </div>
@@ -509,6 +511,7 @@ function createEngine(ac) {
     voice, live, cutBacking,
     killAll() { for (const v of [...live]) v.kill(); },
     bass(m, t) { blip('triangle', mf(m), t, .5, .2, bus, 900); },
+    arp(m, t) { blip('triangle', mf(m), t, .34, .3, bus, 1600); },
     stab(ms, t) { for (const m of ms) blip('triangle', mf(m), t, .085, .09, bus, 2400); },
     kick(t) {
       const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(65, t + .1);
@@ -613,17 +616,32 @@ function renderSheet() {
     sBody.innerHTML = '<div class="empty">Pick a song to see its numbers<button class="sbtn" type="button" data-act="songs">Choose a song</button></div>';
     return;
   }
-  const per = 15, pages = Math.ceil(song.lines.length / per);
+  if (sheetPerSong !== song && sBody.clientWidth) { sheetPerSong = song; sheetPer = pickPer(); }
+  const per = sheetPer, pages = Math.ceil(song.lines.length / per);
   sheetPage = Math.max(0, Math.min(sheetPage, pages - 1));
-  const slice = song.lines.slice(sheetPage * per, sheetPage * per + per);
-  sBody.innerHTML = slice.map((ln, j) => `<div class="ln" data-l="${sheetPage * per + j}">${lineHTML(ln, true)}</div>`).join('');
-  fitSheet(slice.length);
+  renderLines(sheetPage * per, per);
   $('sTitle').textContent = song.title;
   $('sPrev').classList.toggle('hidden', pages < 2); $('sNext').classList.toggle('hidden', pages < 2);
   $('sPage').textContent = pages > 1 ? `${sheetPage + 1} / ${pages}` : '';
   $('bHear').textContent = sheetListen ? 'Stop' : 'Hear it';
   $('bHear').classList.toggle('on', sheetListen);
   markSheet();
+}
+let sheetPer = 15, sheetPerSong = null, sheetFont = 0;
+function renderLines(start, per) {
+  const slice = song.lines.slice(start, start + per);
+  sBody.innerHTML = slice.map((ln, j) => `<div class="ln" data-l="${start + j}">${lineHTML(ln, true)}</div>`).join('');
+  fitSheet(slice.length);
+}
+function pickPer() { // long songs: the fewest pages that still keep the numbers a comfortable size
+  const n = song.lines.length;
+  for (let k = 1; k < n; k++) {
+    const per = Math.ceil(n / k);
+    let ok = true;
+    for (let s = 0; s < n && ok; s += per) { renderLines(s, per); ok = sheetFont >= 19; }
+    if (ok) return per;
+  }
+  return 1;
 }
 function fitSheet(n) { // try 1, 2 and 3 columns and keep whichever lets the numbers be biggest without cutting any line off
   const H = 146, fits = () => [...sBody.children].every(l => l.scrollWidth <= l.clientWidth + 1);
@@ -643,13 +661,14 @@ function fitSheet(n) { // try 1, 2 and 3 columns and keep whichever lets the num
   }
   if (!best) best = {cols:3, rowH:Math.max(22, Math.floor(H / Math.ceil(n / 3))), fs:14};
   set(best.cols, best.rowH, best.fs);
+  sheetFont = best.fs;
 }
 function markSheet() {
   if (!song || view !== 'numbers') return;
   const total = song.notes.length;
   const idx = sheetListen ? (run && run.cur != null ? run.cur : -1) : sheetIdx;
   const n = song.notes[Math.max(0, Math.min(idx, total - 1))];
-  if (n && idx >= 0 && idx < total) { const pg = Math.floor(n.line / 15); if (pg !== sheetPage) { sheetPage = pg; renderSheet(); return; } }
+  if (n && idx >= 0 && idx < total) { const pg = Math.floor(n.line / sheetPer); if (pg !== sheetPage) { sheetPage = pg; renderSheet(); return; } }
   sBody.querySelectorAll('.n').forEach(el => { const k = +el.dataset.n; el.classList.toggle('done', k < idx); el.classList.toggle('cur', k === idx); });
   sBody.querySelectorAll('.ln').forEach(el => el.classList.toggle('cl', idx >= 0 && idx < total && +el.dataset.l === n.line));
   setHint(!sheetListen && idx < total ? song.notes[idx].k : -1);
@@ -669,11 +688,10 @@ function syncSegs() {
   set('segView', view); set('segVoice', voiceKind); set('segSpeed', speedIdx); set('segMusic', music ? 'on' : 'off');
 }
 function renderPicker() {
-  const items = SONGS.map((s, i) => ({s, i})).concat([{free:true}]);
-  const pages = Math.ceil(items.length / 8);
+  const items = SONGS.map((s, i) => ({s, i}));
+  const pages = Math.max(1, Math.ceil(items.length / 8));
   pickerPage = Math.max(0, Math.min(pickerPage, pages - 1));
   $('grid').innerHTML = items.slice(pickerPage * 8, pickerPage * 8 + 8).map(it => {
-    if (it.free) return `<button class="card free" type="button" data-free="1" style="--c:linear-gradient(90deg,#38d9ff,#ff4fd8)"><span class="cband"><span>Any time</span></span><span class="ctitle">Free play</span><span class="cprev" style="font-family:inherit;font-size:16px">Just play the piano</span></button>`;
     const s = it.s, b = best[s.id], dots = '●'.repeat(s.level) + '○'.repeat(3 - s.level);
     const prev = s.lines[0].notes.map(n => lane[n.k].lab).join(' — ');
     return `<button class="card" type="button" data-i="${it.i}" style="--c:${s.color}"><span class="cband"><span>${LEVELS[s.level]}</span><span>${dots}</span></span>` +
@@ -721,6 +739,14 @@ function backingEvents(S) {
   const chordAt = b => { for (const c of ch) if (b >= c.beat - 1e-6 && b < c.beat + c.dur - 1e-6) return c; return null; };
   const bassM = pc => 48 + ((pc % 12) + 12) % 12;
   const chordM = c => [0, c.minor ? 3 : 4, 7].concat(c.seventh ? [10] : []).map(iv => 52 + (((c.root + iv) % 12) - 4 + 12) % 12);
+  if (S.style === 'arp') { // a gentle rolling left hand at the start of each bar, like a pianist's
+    for (let b = S.pickup; b < S.len - 1e-6; b += S.meter) {
+      const c = chordAt(b); if (!c) continue;
+      const root = 40 + (((c.root - 4) % 12) + 12) % 12;
+      (c.minor ? [0, 7, 12] : [0, 12, 16]).forEach((iv, j) => ev.push({b:b + j * .5, t:'arp', m:root + iv}));
+    }
+    return ev;
+  }
   for (let b = S.pickup; b < S.len - 1e-6; b++) {
     const inBar = (b - S.pickup) % S.meter, c = chordAt(b), strong = inBar === 0 || (S.meter === 4 && inBar === 2);
     ev.push({b, t:'hat', acc:inBar === 0});
@@ -830,6 +856,7 @@ function fire(e) {
     case 'hat': eng.hat(t, e.acc); break;
     case 'kick': eng.kick(t); break;
     case 'bass': eng.bass(e.m, t); break;
+    case 'arp': eng.arp(e.m, t); break;
     case 'stab': eng.stab(e.ms, t); break;
     case 'mel': eng.voice(freqOf(e.n.k), t, panOf(e.n.k), voiceKind).release(t + Math.max(.12, e.n.dur * r.spb * .9)); break;
   }
@@ -999,6 +1026,7 @@ tap('bResSongs', showPicker);
 tap('bAgain', e => startRun(e.currentTarget.dataset.m || 'play'));
 tap('bNextSong', () => { const i = SONGS.indexOf(song); song = SONGS[(i + 1) % SONGS.length]; nowLine = -2; showReady(); });
 tap('pBack', () => { if (cameFrom) leavePicker(); });
+tap('pFree', chooseFree);
 tap('pPrev', () => { pickerPage--; renderPicker(); });
 tap('pNext', () => { pickerPage++; renderPicker(); });
 tap('sPrev', () => { sheetPage--; renderSheet(); });
